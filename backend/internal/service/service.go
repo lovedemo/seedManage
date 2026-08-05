@@ -15,6 +15,7 @@ import (
     "github.com/seedmanage/backend/internal/history"
     "github.com/seedmanage/backend/internal/models"
     "github.com/seedmanage/backend/internal/registry"
+    "github.com/seedmanage/backend/internal/rss"
     "github.com/seedmanage/backend/internal/utils"
 )
 
@@ -23,14 +24,16 @@ type APIService struct {
     registry    *registry.AdapterRegistry
     history     *history.Store
     collections *collections.Store
+    rssStore    *rss.Store
 }
 
 // New 创建一个新的 API 服务
-func New(reg *registry.AdapterRegistry, historyStore *history.Store, collStore *collections.Store) *APIService {
+func New(reg *registry.AdapterRegistry, historyStore *history.Store, collStore *collections.Store, rssStore *rss.Store) *APIService {
     return &APIService{
         registry:    reg,
         history:     historyStore,
         collections: collStore,
+        rssStore:    rssStore,
     }
 }
 
@@ -43,6 +46,9 @@ func (s *APIService) Routes() http.Handler {
     mux.HandleFunc("/api/history", s.withJSON(s.handleHistory))
     mux.HandleFunc("/api/collections", s.withJSON(s.handleCollections))
     mux.HandleFunc("/api/collections/", s.withJSON(s.handleCollectionByID))
+    // RSS routes
+    mux.HandleFunc("/api/rss", s.withJSON(s.handleRssFeeds))
+    mux.HandleFunc("/api/rss/", s.withJSON(s.handleRssFeedByID))
     return s.cors(mux)
 }
 
@@ -62,18 +68,32 @@ func (s *APIService) withJSON(handler jsonHandler) http.HandlerFunc {
     }
 }
 
-// cors 添加 CORS 支持
+// cors 添加 CORS 支持（withCredentials 场景下不能返回 *）
 func (s *APIService) cors(next http.Handler) http.Handler {
     return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-        w.Header().Set("Access-Control-Allow-Origin", "*")
+        origin := r.Header.Get("Origin")
+        if isAllowedOrigin(origin) {
+            w.Header().Set("Access-Control-Allow-Origin", origin)
+            w.Header().Set("Access-Control-Allow-Credentials", "true")
+            w.Header().Add("Vary", "Origin")
+        } else if origin == "" {
+            w.Header().Set("Access-Control-Allow-Origin", "*")
+        }
         w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
-        w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+        w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
         if r.Method == http.MethodOptions {
             w.WriteHeader(http.StatusNoContent)
             return
         }
         next.ServeHTTP(w, r)
     })
+}
+
+func isAllowedOrigin(origin string) bool {
+    return strings.HasPrefix(origin, "http://localhost:") ||
+        strings.HasPrefix(origin, "http://127.0.0.1:") ||
+        strings.HasPrefix(origin, "https://localhost:") ||
+        strings.HasPrefix(origin, "https://127.0.0.1:")
 }
 
 // handleHealth 处理健康检查请求
@@ -651,6 +671,125 @@ func (s *APIService) handleCollectionSearch(w http.ResponseWriter, r *http.Reque
 
     // Do NOT save to history - this is a collection keyword search
     return s.writeJSON(w, response, http.StatusOK)
+}
+
+// handleRssFeeds handles RSS feed listing and creation
+func (s *APIService) handleRssFeeds(w http.ResponseWriter, r *http.Request) error {
+    if s.rssStore == nil {
+        return ClientError{Message: "RSS 功能不可用。"}
+    }
+
+    switch r.Method {
+    case http.MethodGet:
+        feeds, err := s.rssStore.List()
+        if err != nil {
+            return ClientError{Message: err.Error()}
+        }
+        payload := map[string]any{
+            "feeds": feeds,
+        }
+        return s.writeJSON(w, payload, http.StatusOK)
+
+    case http.MethodPost:
+        var body struct {
+            Name string `json:"name"`
+            URL  string `json:"url"`
+        }
+        if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+            return ClientError{Message: "请提供有效的JSON数据。"}
+        }
+        if strings.TrimSpace(body.Name) == "" {
+            return ClientError{Message: "请提供RSS订阅名称。"}
+        }
+        if strings.TrimSpace(body.URL) == "" {
+            return ClientError{Message: "请提供RSS订阅链接。"}
+        }
+
+        feed, err := s.rssStore.Create(strings.TrimSpace(body.Name), strings.TrimSpace(body.URL))
+        if err != nil {
+            return ClientError{Message: err.Error()}
+        }
+
+        payload := map[string]any{
+            "message": "RSS 订阅已创建",
+            "feed":    feed,
+        }
+        return s.writeJSON(w, payload, http.StatusCreated)
+
+    default:
+        return NewMethodNotAllowedError(r.Method)
+    }
+}
+
+// handleRssFeedByID handles individual RSS feed operations
+func (s *APIService) handleRssFeedByID(w http.ResponseWriter, r *http.Request) error {
+    if s.rssStore == nil {
+        return ClientError{Message: "RSS 功能不可用。"}
+    }
+
+    // Extract RSS feed ID from path: /api/rss/{id}
+    id := strings.TrimPrefix(r.URL.Path, "/api/rss/")
+    id = strings.TrimSuffix(id, "/")
+    if id == "" {
+        return ClientError{Message: "请提供RSS订阅ID。"}
+    }
+
+    // Check for sub-routes
+    if strings.Contains(r.URL.Path, "/fetch") {
+        id = strings.ReplaceAll(id, "/fetch", "")
+        id = strings.TrimSuffix(id, "/")
+        return s.handleRssFeedFetch(w, r, id)
+    }
+
+    switch r.Method {
+    case http.MethodGet:
+        rf, err := s.rssStore.Get(id)
+        if err != nil {
+            return ClientError{Message: err.Error()}
+        }
+        return s.writeJSON(w, rf, http.StatusOK)
+
+    case http.MethodDelete:
+        if err := s.rssStore.Delete(id); err != nil {
+            return ClientError{Message: err.Error()}
+        }
+        payload := map[string]any{
+            "message": "RSS 订阅已删除",
+        }
+        return s.writeJSON(w, payload, http.StatusOK)
+
+    default:
+        return NewMethodNotAllowedError(r.Method)
+    }
+}
+
+// handleRssFeedFetch fetches and updates an RSS feed
+func (s *APIService) handleRssFeedFetch(w http.ResponseWriter, r *http.Request, feedID string) error {
+    if s.rssStore == nil {
+        log.Printf("[rss] handleRssFeedFetch: rssStore is nil")
+        return ClientError{Message: "RSS 功能不可用。"}
+    }
+
+    if r.Method != http.MethodPost {
+        return NewMethodNotAllowedError(r.Method)
+    }
+
+    log.Printf("[rss] handleRssFeedFetch: feedID=%s", feedID)
+
+    items, err := s.rssStore.FetchAndSave(feedID)
+    if err != nil {
+        log.Printf("[rss] handleRssFeedFetch: FetchAndSave failed feedID=%s err=%v", feedID, err)
+        return ClientError{Message: err.Error()}
+    }
+
+    log.Printf("[rss] handleRssFeedFetch: success feedID=%s items=%d", feedID, len(items))
+
+    payload := map[string]any{
+        "message": fmt.Sprintf("已成功获取 %d 个条目", len(items)),
+        "count":   len(items),
+        "items":   items,
+    }
+    return s.writeJSON(w, payload, http.StatusOK)
 }
 
 // writeJSON 写入 JSON 响应

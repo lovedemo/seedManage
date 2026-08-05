@@ -91,3 +91,35 @@ type CollectionItem struct {
     AddedAt   time.Time `json:"addedAt"`
 }
 
+// RssFeed 表示一个 RSS 订阅源
+type RssFeed struct {
+    ID          string    `json:"id"`
+    Name        string    `json:"name"`
+    URL         string    `json:"url"`
+    LastFetched time.Time `json:"lastFetched,omitempty"`
+    CreatedAt   time.Time `json:"createdAt"`
+}
+
+// RssItem 表示 RSS 订阅源中的单个条目
+type RssItem struct {
+    Title       string     `json:"title"`
+    Link        string     `json:"link"`
+    Description string     `json:"description"`
+    PubDate     string     `json:"pubDate,omitempty"`
+    GUID        string     `json:"guid,omitempty"`
+    Enclosure   *Enclosure `json:"enclosure,omitempty"`
+}
+
+// Enclosure 表示 RSS 条目中的附件（如种子文件）
+type Enclosure struct {
+    URL    string `json:"url"`
+    Type   string `json:"type"`
+    Length string `json:"length,omitempty"`
+}
+
+// RssFeedWithItems 表示一个 RSS 订阅源及其内容
+type RssFeedWithItems struct {
+    Feed  RssFeed   `json:"feed"`
+    Items []RssItem `json:"items"`
+}
+

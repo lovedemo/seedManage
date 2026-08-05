@@ -20,5 +20,9 @@ const (
     SampleDataEnv           = "SAMPLE_DATA_FILE"
     SearchHistoryFileEnv = "SEARCH_HISTORY_FILE"
     PasswordEnv          = "PASSWORD"
+    RsshubBaseURLEnv     = "RSSHUB_BASE_URL"
 )
+
+// DefaultRsshubBaseURL is the default RSSHub instance URL
+const DefaultRsshubBaseURL = "https://rsshub.rssforever.net"
 

@@ -13,6 +13,7 @@ import (
         "github.com/seedmanage/backend/internal/config"
         "github.com/seedmanage/backend/internal/history"
         "github.com/seedmanage/backend/internal/registry"
+        "github.com/seedmanage/backend/internal/rss"
         "github.com/seedmanage/backend/internal/service"
         "github.com/seedmanage/backend/internal/utils"
     )
@@ -189,8 +190,17 @@ func main() {
     }
     log.Printf("[backend] 集合存储已初始化: %s", collectionsDir)
 
+    // 初始化 RSS 存储
+    rssDir := utils.ResolvePath(utils.Getenv("RSS_DIR", "data/rss"))
+    rsshubBaseURL := utils.Getenv(config.RsshubBaseURLEnv, config.DefaultRsshubBaseURL)
+    rssStore, err := rss.NewStoreWithRsshub(rssDir, rsshubBaseURL)
+    if err != nil {
+        log.Fatalf("[backend] 无法初始化 RSS 存储: %v", err)
+    }
+    log.Printf("[backend] RSS 存储已初始化: %s (RSSHub: %s)", rssDir, rssStore.RsshubBaseURL())
+
     // 创建 API 服务
-    api := service.New(reg, historyStore, collStore)
+    api := service.New(reg, historyStore, collStore, rssStore)
 
     // 从嵌入的文件系统中提取前端内容
     frontendContent, err := fs.Sub(frontendFS, "frontend")

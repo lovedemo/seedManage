@@ -62,3 +62,31 @@ export interface CollectionItem extends SearchResult {
   starred?: boolean;
   addedAt: string;
 }
+
+export interface RssFeed {
+  id: string;
+  name: string;
+  url: string;
+  lastFetched?: string;
+  createdAt: string;
+}
+
+export interface RssEnclosure {
+  url: string;
+  type: string;
+  length?: string;
+}
+
+export interface RssItem {
+  title: string;
+  link: string;
+  description: string;
+  pubDate?: string;
+  guid?: string;
+  enclosure?: RssEnclosure;
+}
+
+export interface RssFeedWithItems {
+  feed: RssFeed;
+  items: RssItem[];
+}

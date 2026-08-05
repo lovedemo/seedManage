@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { Search, History, FolderHeart } from 'lucide-react';
+import { Search, History, FolderHeart, Rss } from 'lucide-react';
 import api from './api';
 import type { Adapter } from './types';
 import SearchSection from './sections/SearchSection';
 import HistorySection from './sections/HistorySection';
 import CollectionsSection from './sections/CollectionsSection';
+import RssSection from './sections/RssSection';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 
@@ -13,7 +14,7 @@ function cn(...inputs: ClassValue[]) {
 }
 
 const App: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'home' | 'history' | 'collections'>('home');
+  const [activeTab, setActiveTab] = useState<'home' | 'history' | 'collections' | 'rss'>('home');
   const [adapters, setAdapters] = useState<Adapter[]>([]);
   const [selectedAdapterId, setSelectedAdapterId] = useState<string>(localStorage.getItem('magnetPreferredAdapter') || '');
   const [isLoadingAdapters, setIsLoadingAdapters] = useState(false);
@@ -89,21 +90,32 @@ const App: React.FC = () => {
               <FolderHeart size={16} />
               收藏集
             </button>
+            <button
+              onClick={() => setActiveTab('rss')}
+              className={cn(
+                "flex items-center gap-2 px-4 py-1.5 rounded-lg text-sm font-semibold transition-all",
+                activeTab === 'rss' ? "bg-white text-orange-600 shadow-sm border border-white/50" : "text-slate-500 hover:text-slate-800"
+              )}
+            >
+              <Rss size={16} />
+              RSS
+            </button>
           </nav>
         </div>
       </header>
 
       <main className="max-w-6xl mx-auto p-4 md:p-6 min-h-[calc(100vh-130px)]">
         {activeTab === 'home' && (
-          <SearchSection 
-            adapters={adapters} 
-            selectedAdapterId={selectedAdapterId} 
+          <SearchSection
+            adapters={adapters}
+            selectedAdapterId={selectedAdapterId}
             setSelectedAdapterId={setSelectedAdapterId}
             isLoadingAdapters={isLoadingAdapters}
           />
         )}
         {activeTab === 'history' && <HistorySection />}
         {activeTab === 'collections' && <CollectionsSection selectedAdapterId={selectedAdapterId} />}
+        {activeTab === 'rss' && <RssSection selectedAdapterId={selectedAdapterId} />}
       </main>
 
       <footer className="border-t border-white/20 bg-white/30 backdrop-blur-md py-4 px-6 text-center md:text-left">
