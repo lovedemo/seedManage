@@ -115,7 +115,7 @@ const App: React.FC = () => {
         )}
         {activeTab === 'history' && <HistorySection />}
         {activeTab === 'collections' && <CollectionsSection selectedAdapterId={selectedAdapterId} />}
-        {activeTab === 'rss' && <RssSection selectedAdapterId={selectedAdapterId} />}
+        {activeTab === 'rss' && <RssSection />}
       </main>
 
       <footer className="border-t border-white/20 bg-white/30 backdrop-blur-md py-4 px-6 text-center md:text-left">
