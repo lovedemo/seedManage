@@ -39,7 +39,7 @@ func NewStoreWithRsshub(dir string, rsshubBaseURL string) (*Store, error) {
         return nil, fmt.Errorf("rss: failed to create directory: %w", err)
     }
     if rsshubBaseURL == "" {
-        rsshubBaseURL = "https://rsshub.rssforever.net"
+        rsshubBaseURL = "https://rsshub.app"
     }
     rsshubBaseURL = strings.TrimRight(rsshubBaseURL, "/")
     return &Store{dir: absDir, rsshubBaseURL: rsshubBaseURL}, nil
