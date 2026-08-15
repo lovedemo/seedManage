@@ -24,5 +24,5 @@ const (
 )
 
 // DefaultRsshubBaseURL is the default RSSHub instance URL
-const DefaultRsshubBaseURL = "https://rsshub.app"
+const DefaultRsshubBaseURL = "http://localhost:1200"
 
