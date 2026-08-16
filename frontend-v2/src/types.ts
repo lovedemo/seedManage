@@ -84,6 +84,7 @@ export interface RssItem {
   pubDate?: string;
   guid?: string;
   enclosure?: RssEnclosure;
+  magnets?: string[];
 }
 
 export interface RssFeedWithItems {

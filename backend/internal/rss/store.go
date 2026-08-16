@@ -7,14 +7,126 @@ import (
     "io"
     "log"
     "net/http"
+    "net/url"
     "os"
     "path/filepath"
+    "regexp"
     "sort"
     "strings"
     "time"
 
     "github.com/seedmanage/backend/internal/models"
 )
+
+// hexHashRe matches a hex string of at least 32 chars, optionally inside <nyaa:infoHash> tags
+var hexHashRe = regexp.MustCompile(`(?i)<nyaa:infoHash>\s*([0-9a-f]{32,})\s*</nyaa:infoHash>`)
+
+// extractMagnetsFromText extracts magnet links from text content
+func extractMagnetsFromText(text string) []string {
+    // Match magnet:?xt=urn:<namespace>:<identifier> followed by any trailing characters (like &tr=, &dn=, etc.)
+    var magnets []string
+    seen := make(map[string]bool)
+
+    // First, extract infoHash values from <nyaa:infoHash>xxx</nyaa:infoHash>
+    for _, match := range hexHashRe.FindAllSubmatch([]byte(text), -1) {
+        if len(match) >= 2 {
+            hash := strings.ToUpper(string(match[1]))
+            magnet := "magnet:?xt=urn:btih:" + hash
+            if !seen[magnet] {
+                seen[magnet] = true
+                magnets = append(magnets, magnet)
+            }
+        }
+    }
+
+    // Then extract standard magnet links
+    for {
+        idx := strings.Index(text, "magnet:")
+        if idx < 0 {
+            break
+        }
+        // Found "magnet:", now scan forward to end of the magnet URI
+        start := idx
+        end := idx + len("magnet:")
+        // Consume the basic format: magnet:?xt=urn:xxx:xxx
+        for end < len(text) && !isURICharBoundary(text[end]) {
+            end++
+        }
+        candidate := text[start:end]
+        if isMagnetLink(candidate) && !seen[candidate] {
+            seen[candidate] = true
+            magnets = append(magnets, candidate)
+        }
+        text = text[end:]
+    }
+    return magnets
+}
+
+// isURICharBoundary returns true if the character is a boundary for a URI.
+// A magnet link ends at whitespace, HTML tag markers, quotes, or control chars.
+func isURICharBoundary(c byte) bool {
+    return c == ' ' || c == '\t' || c == '\n' || c == '\r' ||
+        c == '<' || c == '>' || c == '"' || c == '\'' || c == ')' ||
+        c == '\x00'
+}
+
+// isMagnetLink checks if a string looks like a valid magnet link.
+// It must start with "magnet:" and contain "?xt=urn:" somewhere after that.
+func isMagnetLink(s string) bool {
+    if !strings.HasPrefix(s, "magnet:") {
+        return false
+    }
+    rest := strings.TrimLeft(s[7:], "?")
+    if !strings.Contains(rest, "urn:") {
+        return false
+    }
+    // The info hash part (after last colon in the urn) should be at least 16 chars long
+    // to filter out false positives
+    parts := strings.Split(s, ":")
+    if len(parts) < 2 {
+        return false
+    }
+    lastPart := parts[len(parts)-1]
+    // Remove trailing non-alphanumeric chars (like punctuation)
+    lastPart = strings.TrimRight(lastPart, ".,;:)")
+    return len(lastPart) >= 16
+}
+
+// extractMagnetsFromItem extracts magnet links from all available fields of an RSS item
+func extractMagnetsFromItem(title, link, description, enclosureURL, infoHash string) []string {
+    seen := make(map[string]bool)
+    var magnets []string
+
+    addMagnets := func(text string) {
+        for _, m := range extractMagnetsFromText(text) {
+            if !seen[m] {
+                seen[m] = true
+                magnets = append(magnets, m)
+            }
+        }
+    }
+
+    addMagnets(title)
+    addMagnets(description)
+    if strings.HasPrefix(link, "magnet:") {
+        addMagnets(link)
+    }
+    if strings.HasPrefix(enclosureURL, "magnet:") {
+        addMagnets(enclosureURL)
+    }
+
+    // Handle pure infoHash from nyaa:infoHash tag — build a magnet link
+    infoHash = strings.TrimSpace(infoHash)
+    if infoHash != "" && len(infoHash) >= 32 {
+        magnet := "magnet:?xt=urn:btih:" + strings.ToUpper(infoHash)
+        if !seen[magnet] {
+            seen[magnet] = true
+            magnets = append(magnets, magnet)
+        }
+    }
+
+    return magnets
+}
 
 const rsshubScheme = "rsshub://"
 
@@ -79,6 +191,7 @@ type channel struct {
     Items       []rssItemXML `xml:"item"`
 }
 
+// rssItemXML matches <item> elements including optional nyaa extension tags
 type rssItemXML struct {
     Title       string     `xml:"title"`
     Link        string     `xml:"link"`
@@ -216,12 +329,106 @@ func (s *Store) FetchAndSave(id string) ([]models.RssItem, error) {
     return items, nil
 }
 
+// fetchRSSFeedFromString is a test helper that parses RSS feed from a string
+func fetchRSSFeedFromString(body string) ([]models.RssItem, error) {
+    return parseRSSFeed(body, []byte(body))
+}
+
+// parseRSSFeed parses an RSS feed from XML struct and raw body bytes (for nyaa extension tags)
+func parseRSSFeed(body string, rawBody []byte) ([]models.RssItem, error) {
+    var rss rssXML
+    if err := xml.Unmarshal(rawBody, &rss); err == nil && len(rss.Channel.Items) > 0 {
+        // Extract nyaa:infoHash values from raw body using regex
+        itemInfoHashes := extractNyaaInfoHashesFromRaw(body)
+
+        items := make([]models.RssItem, 0, len(rss.Channel.Items))
+        for i, item := range rss.Channel.Items {
+            rssItem := models.RssItem{
+                Title:       item.Title,
+                Link:        item.Link,
+                Description: item.Description,
+                PubDate:     item.PubDate,
+                GUID:        item.GUID,
+            }
+            if item.Enclosure.URL != "" {
+                rssItem.Enclosure = &models.Enclosure{
+                    URL:    item.Enclosure.URL,
+                    Type:   item.Enclosure.Type,
+                    Length: item.Enclosure.Length,
+                }
+            }
+            infoHash := ""
+            if i < len(itemInfoHashes) {
+                infoHash = itemInfoHashes[i]
+            }
+            rssItem.Magnets = extractMagnetsFromItem(
+                item.Title,
+                item.Link,
+                item.Description,
+                item.Enclosure.URL,
+                infoHash,
+            )
+            items = append(items, rssItem)
+        }
+        return items, nil
+    }
+    return nil, fmt.Errorf("unsupported feed format")
+}
+
+// nyaaInfoHashRe matches <nyaa:infoHash>xxx</nyaa:infoHash> in raw XML text
+var nyaaInfoHashRe = regexp.MustCompile(`(?i)<nyaa:infoHash>\s*([0-9a-f]{32,})\s*</nyaa:infoHash>`)
+
+// extractNyaaInfoHashesFromRaw extracts nyaa:infoHash values from the raw XML body in order of appearance
+func extractNyaaInfoHashesFromRaw(body string) []string {
+    rawBody := []byte(body)
+    // First find all <item> start positions
+    itemRe := regexp.MustCompile(`(?i)<item\s*[>]`)
+    itemPositions := itemRe.FindAllIndex(rawBody, -1)
+    if len(itemPositions) == 0 {
+        return nil
+    }
+
+    // Then scan each item's text for nyaa:infoHash
+    var hashes []string
+    for idx, pos := range itemPositions {
+        // Determine the start of this item's content
+        itemStart := pos[1] // after '<item>'
+        // Find the closing </item>
+        var itemEnd int
+        if idx+1 < len(itemPositions) {
+            itemEnd = itemPositions[idx+1][0]
+        } else {
+            itemEnd = len(body)
+        }
+        itemContent := body[itemStart:itemEnd]
+
+        // Extract nyaa:infoHash from this item
+        submatch := nyaaInfoHashRe.FindStringSubmatch(itemContent)
+        if submatch != nil {
+            hashes = append(hashes, strings.ToLower(submatch[1]))
+        }
+    }
+    return hashes
+}
+
 // fetchRSSFeed fetches and parses an RSS feed from a URL
-func fetchRSSFeed(url string) ([]models.RssItem, error) {
-    log.Printf("[rss] fetchRSSFeed: requesting %s", url)
+func fetchRSSFeed(feedURL string) ([]models.RssItem, error) {
+    log.Printf("[rss] fetchRSSFeed: requesting %s", feedURL)
 
     client := &http.Client{Timeout: 30 * time.Second}
-    req, err := http.NewRequest("GET", url, nil)
+
+    // 如果设置了 HTTP_PROXY 环境变量，使用代理
+    if proxyURL := os.Getenv("HTTP_PROXY"); proxyURL != "" {
+        parsed, err := url.Parse(proxyURL)
+        if err != nil {
+            log.Printf("[rss] fetchRSSFeed: invalid HTTP_PROXY %q: %v", proxyURL, err)
+        } else {
+            client.Transport = &http.Transport{Proxy: http.ProxyURL(parsed)}
+            log.Printf("[rss] fetchRSSFeed: using proxy %s", parsed.String())
+        }
+    }
+
+    req, err := http.NewRequest("GET", feedURL, nil)
     if err != nil {
         return nil, fmt.Errorf("rss: invalid url: %w", err)
     }
@@ -234,7 +441,7 @@ func fetchRSSFeed(url string) ([]models.RssItem, error) {
     }
     defer resp.Body.Close()
 
-    log.Printf("[rss] fetchRSSFeed: status=%d content-type=%s url=%s", resp.StatusCode, resp.Header.Get("Content-Type"), url)
+    log.Printf("[rss] fetchRSSFeed: status=%d content-type=%s url=%s", resp.StatusCode, resp.Header.Get("Content-Type"), feedURL)
 
     if resp.StatusCode != http.StatusOK {
         body, _ := io.ReadAll(resp.Body)
@@ -252,31 +459,13 @@ func fetchRSSFeed(url string) ([]models.RssItem, error) {
         log.Printf("[rss] fetchRSSFeed: body preview (first 300 chars): %s", truncate(string(body), 300))
     }
 
-    // Try to parse as RSS XML
-    var rss rssXML
-    if err := xml.Unmarshal(body, &rss); err == nil && len(rss.Channel.Items) > 0 {
-        log.Printf("[rss] fetchRSSFeed: parsed as RSS, %d items", len(rss.Channel.Items))
-        items := make([]models.RssItem, 0, len(rss.Channel.Items))
-        for _, item := range rss.Channel.Items {
-            rssItem := models.RssItem{
-                Title:       item.Title,
-                Link:        item.Link,
-                Description: item.Description,
-                PubDate:     item.PubDate,
-                GUID:        item.GUID,
-            }
-            if item.Enclosure.URL != "" {
-                rssItem.Enclosure = &models.Enclosure{
-                    URL:    item.Enclosure.URL,
-                    Type:   item.Enclosure.Type,
-                    Length: item.Enclosure.Length,
-                }
-            }
-            items = append(items, rssItem)
-        }
+    // Try to parse as RSS XML (handles nyaa:infoHash via raw body scan)
+    bodyStr := string(body)
+    if items, err := parseRSSFeed(bodyStr, body); err == nil {
+        log.Printf("[rss] fetchRSSFeed: parsed as RSS, %d items", len(items))
         return items, nil
     } else {
-        log.Printf("[rss] fetchRSSFeed: RSS parse attempt: err=%v items=%d", err, len(rss.Channel.Items))
+        log.Printf("[rss] fetchRSSFeed: RSS parse attempt: %v", err)
     }
 
     // Try to parse as Atom XML
@@ -285,12 +474,14 @@ func fetchRSSFeed(url string) ([]models.RssItem, error) {
         log.Printf("[rss] fetchRSSFeed: parsed as Atom, %d entries", len(atom.Entries))
         items := make([]models.RssItem, 0, len(atom.Entries))
         for _, entry := range atom.Entries {
+            link := getAtomLink(entry)
             atomItem := models.RssItem{
                 Title:       entry.Title,
-                Link:        getAtomLink(entry),
+                Link:        link,
                 Description: entry.Summary,
                 PubDate:     entry.Published,
                 GUID:        entry.ID,
+                Magnets:     extractMagnetsFromItem(entry.Title, link, entry.Summary, "", ""),
             }
             items = append(items, atomItem)
         }

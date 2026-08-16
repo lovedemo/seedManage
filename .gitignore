@@ -31,3 +31,6 @@ data/rss/
 
 # Release packages
 release/
+
+# Temporary files
+/tmp

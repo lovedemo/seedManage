@@ -72,28 +72,28 @@ const RssFeedDisplay: React.FC<RssFeedDisplayProps> = ({
     return tmp.textContent || tmp.innerText || '';
   };
 
-  // 从文本中提取磁力链接
+  // 获取磁力链接：优先使用后端提取的 magnets，fallback 到前端提取
   const extractMagnets = (item: RssItem): string[] => {
+    if (item.magnets && item.magnets.length > 0) {
+      return item.magnets;
+    }
+
     const magnets: string[] = [];
     const magnetRegex = /magnet:\?xt=urn:[a-zA-Z0-9]+:[a-zA-Z0-9]{32,40}[^<\s"']*/g;
 
-    // 从 description 中提取
     if (item.description) {
       const matches = item.description.match(magnetRegex);
       if (matches) magnets.push(...matches);
     }
 
-    // 从 link 中提取
     if (item.link && item.link.startsWith('magnet:')) {
       magnets.push(item.link);
     }
 
-    // 从 enclosure url 中提取
     if (item.enclosure?.url && item.enclosure.url.startsWith('magnet:')) {
       magnets.push(item.enclosure.url);
     }
 
-    // 去重
     return [...new Set(magnets)];
   };
 

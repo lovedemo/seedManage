@@ -108,6 +108,7 @@ type RssItem struct {
     PubDate     string     `json:"pubDate,omitempty"`
     GUID        string     `json:"guid,omitempty"`
     Enclosure   *Enclosure `json:"enclosure,omitempty"`
+    Magnets     []string   `json:"magnets,omitempty"`
 }
 
 // Enclosure 表示 RSS 条目中的附件（如种子文件）
