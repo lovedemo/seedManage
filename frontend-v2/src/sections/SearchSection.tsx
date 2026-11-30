@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Search as SearchIcon, Loader2, AlertCircle, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Search as SearchIcon, Loader2, AlertCircle, ChevronLeft, ChevronRight, ClipboardPaste } from 'lucide-react';
 import api from '../api';
 import type { Adapter, SearchResult, SearchMeta } from '../types';
 import ResultCard from '../components/ResultCard';
@@ -25,9 +25,10 @@ const SearchSection: React.FC<SearchSectionProps> = ({
   const [page, setPage] = useState(1);
   const [jumpPage, setJumpPage] = useState('1');
 
-  const handleSearch = async (e?: React.FormEvent, searchPage = 1) => {
+  const handleSearch = async (e?: React.FormEvent, searchPage = 1, overrideQuery?: string) => {
     e?.preventDefault();
-    if (!query.trim()) return;
+    const q = (overrideQuery ?? query).trim();
+    if (!q) return;
 
     setIsLoading(true);
     setError(null);
@@ -36,7 +37,7 @@ const SearchSection: React.FC<SearchSectionProps> = ({
 
     try {
       const params = new URLSearchParams();
-      params.set('q', query);
+      params.set('q', q);
       if (selectedAdapterId) params.set('adapter', selectedAdapterId);
       if (searchPage > 1) params.set('page', searchPage.toString());
 
@@ -47,6 +48,20 @@ const SearchSection: React.FC<SearchSectionProps> = ({
       setError(err.response?.data?.error || err.message || '搜索失败');
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handlePasteAndSearch = async () => {
+    try {
+      const text = (await navigator.clipboard.readText()).trim();
+      if (!text) {
+        setError('剪贴板为空');
+        return;
+      }
+      setQuery(text);
+      await handleSearch(undefined, 1, text);
+    } catch (err: any) {
+      setError('无法读取剪贴板，请允许浏览器的剪贴板权限（需要 HTTPS 或 localhost）');
     }
   };
 
@@ -66,11 +81,11 @@ const SearchSection: React.FC<SearchSectionProps> = ({
   const currentAdapter = adapters.find(a => a.id === selectedAdapterId);
 
   return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <section className="glass p-6 rounded-2xl space-y-4">
-        <form onSubmit={(e) => handleSearch(e, 1)} className="space-y-4">
+    <div className="space-y-4 animate-in fade-in slide-in-from-bottom-4 duration-500">
+      <section className="glass p-4 rounded-2xl space-y-3">
+        <form onSubmit={(e) => handleSearch(e, 1)} className="space-y-3">
           <div className="relative group">
-            <label htmlFor="search" className="block text-sm font-semibold text-slate-500 mb-1.5 ml-1">
+            <label htmlFor="search" className="sr-only">
               搜索关键字 / 磁力链接
             </label>
             <div className="relative flex gap-2">
@@ -81,14 +96,24 @@ const SearchSection: React.FC<SearchSectionProps> = ({
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="例如：Ubuntu ISO 或 magnet:?xt=..."
-                  className="w-full bg-white/60 border border-white/80 rounded-xl py-3 pl-10 pr-4 text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500/50 transition-all shadow-sm"
+                  placeholder="搜索关键字 / 磁力链接，例如：Ubuntu ISO 或 magnet:?xt=..."
+                  className="w-full bg-white/60 border border-white/80 rounded-xl py-2.5 pl-10 pr-4 text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500/50 transition-all shadow-sm"
                 />
               </div>
               <button
+                type="button"
+                onClick={handlePasteAndSearch}
+                disabled={isLoading}
+                title="粘贴并搜索"
+                aria-label="粘贴并搜索"
+                className="bg-white/80 hover:bg-white disabled:opacity-50 text-slate-600 hover:text-blue-600 px-3 py-2.5 rounded-xl border border-slate-200 transition-all shadow-sm active:scale-95 flex items-center justify-center"
+              >
+                <ClipboardPaste size={18} />
+              </button>
+              <button
                 type="submit"
                 disabled={isLoading || !query.trim()}
-                className="bg-blue-600 hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-400 px-6 py-3 rounded-xl font-semibold text-white transition-all shadow-md shadow-blue-500/10 active:scale-95 flex items-center gap-2"
+                className="bg-blue-600 hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-400 px-5 py-2.5 rounded-xl font-semibold text-white transition-all shadow-md shadow-blue-500/10 active:scale-95 flex items-center gap-2"
               >
                 {isLoading ? <Loader2 className="animate-spin" size={18} /> : <SearchIcon size={18} />}
                 <span>搜索</span>
@@ -96,9 +121,9 @@ const SearchSection: React.FC<SearchSectionProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
-            <div className="space-y-1.5">
-              <label htmlFor="adapter" className="block text-sm font-semibold text-slate-500 ml-1">
+          <div className="flex flex-col md:flex-row md:items-center gap-2 md:gap-4">
+            <div className="flex items-center gap-2 md:w-80 shrink-0">
+              <label htmlFor="adapter" className="text-xs font-semibold text-slate-500 whitespace-nowrap">
                 数据源适配器
               </label>
               <select
@@ -106,7 +131,7 @@ const SearchSection: React.FC<SearchSectionProps> = ({
                 value={selectedAdapterId}
                 onChange={(e) => setSelectedAdapterId(e.target.value)}
                 disabled={isLoadingAdapters || isLoading}
-                className="w-full bg-white/60 border border-white/80 rounded-xl px-4 py-2.5 text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/40 transition-all appearance-none cursor-pointer shadow-sm"
+                className="w-full bg-white/60 border border-white/80 rounded-lg px-3 py-1.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/40 transition-all appearance-none cursor-pointer shadow-sm"
               >
                 {isLoadingAdapters ? (
                   <option>加载中...</option>
@@ -120,56 +145,56 @@ const SearchSection: React.FC<SearchSectionProps> = ({
               </select>
             </div>
             {currentAdapter && (
-              <p className="text-xs text-slate-500 font-medium italic pb-2 md:pb-3">
+              <p className="text-xs text-slate-500 font-medium italic truncate" title={currentAdapter.description || '无描述'}>
                 {currentAdapter.description || '无描述'}
               </p>
             )}
           </div>
         </form>
-        <p className="text-xs text-slate-500 bg-blue-50/50 p-3 rounded-lg border border-blue-100/50 font-medium">
+        <p className="text-xs text-slate-500 bg-blue-50/50 px-3 py-2 rounded-lg border border-blue-100/50 font-medium">
           提示：粘贴磁链可直接生成预览，不会请求远程适配器。磁力链接识别为本地模式。
         </p>
       </section>
 
       {error && (
-        <div className="bg-red-500/10 border border-red-500/20 text-red-600 p-4 rounded-xl flex items-center gap-3">
+        <div className="bg-red-500/10 border border-red-500/20 text-red-600 p-3 rounded-xl flex items-center gap-3">
           <AlertCircle size={20} />
-          <p className="font-medium">{error}</p>
+          <p className="font-medium text-sm">{error}</p>
         </div>
       )}
 
-      <section className="space-y-6">
+      <section className="space-y-4">
         {isLoading && results.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-20 text-slate-500 gap-4">
+          <div className="flex flex-col items-center justify-center py-16 text-slate-500 gap-4">
             <Loader2 className="animate-spin text-blue-500" size={40} />
             <p className="font-medium">正在搜索资源，请稍候...</p>
           </div>
         ) : results.length > 0 ? (
           <>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
               {results.map((result, idx) => (
                 <ResultCard key={idx} result={result} meta={meta} />
               ))}
             </div>
 
             {/* Pagination */}
-            <div className="flex flex-col md:flex-row items-center justify-between gap-4 glass p-4 rounded-2xl">
+            <div className="flex flex-col md:flex-row items-center justify-between gap-3 glass px-4 py-3 rounded-2xl">
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => handlePageChange(page - 1)}
                   disabled={!meta.hasPrevPage || isLoading}
-                  className="p-2 rounded-lg bg-white/50 hover:bg-white disabled:opacity-30 disabled:cursor-not-allowed transition-colors border border-white/60 shadow-sm"
+                  className="p-1.5 rounded-lg bg-white/50 hover:bg-white disabled:opacity-30 disabled:cursor-not-allowed transition-colors border border-white/60 shadow-sm"
                 >
                   <ChevronLeft size={20} />
                 </button>
-                <span className="text-sm px-4 font-medium">
+                <span className="text-sm px-3 font-medium">
                   第 <span className="font-bold text-blue-600">{meta.currentPage || page}</span> 页
                   {meta.totalPages && <span> / 共 {meta.totalPages} 页</span>}
                 </span>
                 <button
                   onClick={() => handlePageChange(page + 1)}
                   disabled={!meta.hasNextPage || isLoading}
-                  className="p-2 rounded-lg bg-white/50 hover:bg-white disabled:opacity-30 disabled:cursor-not-allowed transition-colors border border-white/60 shadow-sm"
+                  className="p-1.5 rounded-lg bg-white/50 hover:bg-white disabled:opacity-30 disabled:cursor-not-allowed transition-colors border border-white/60 shadow-sm"
                 >
                   <ChevronRight size={20} />
                 </button>
@@ -195,7 +220,7 @@ const SearchSection: React.FC<SearchSectionProps> = ({
             </div>
           </>
         ) : !isLoading && query && (
-          <div className="text-center py-20 glass rounded-2xl">
+          <div className="text-center py-16 glass rounded-2xl">
             <p className="text-slate-500 font-medium">未找到结果</p>
           </div>
         )}
