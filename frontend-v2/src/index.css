@@ -6,49 +6,91 @@
   font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
   line-height: 1.5;
   font-weight: 400;
-
   color-scheme: light;
   color: #0f172a;
   background-color: #f8fafc;
-
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-body {
-  margin: 0;
-  min-width: 320px;
-  min-height: 100vh;
-}
+body { margin: 0; min-width: 320px; min-height: 100vh; }
 
-/* Glassmorphism utility - light theme */
 .glass {
-  background: rgba(255, 255, 255, 0.8);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.4);
-  box-shadow: 0 2px 12px -4px rgba(15, 23, 42, 0.08);
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 5%);
 }
 
 .glass-dark {
-  background: rgba(255, 255, 255, 0.95);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.9);
-  box-shadow: 0 6px 24px -6px rgba(0, 0, 0, 0.06);
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 6px 24px -6px rgb(15 23 42 / 12%);
 }
 
-/* Slim scrollbar */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+#root > div { background: #f8fafc; }
+#root > div > header { background: #fff; }
+#root button:focus-visible, #root input:focus-visible, #root select:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
 }
-::-webkit-scrollbar-thumb {
-  background: rgba(100, 116, 139, 0.35);
-  border-radius: 9999px;
+
+main section:has(#search) { padding: 12px; border-radius: 12px; }
+main section:has(#search) #search, main section:has(#search) select {
+  background: #fff;
+  border-color: #cbd5e1;
 }
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(100, 116, 139, 0.55);
+#search::placeholder { color: #64748b; }
+#search, #adapter, div:has(> #search) { min-width: 0; }
+main section:has(#search) select { appearance: auto; }
+main section:has(#search) form button { white-space: nowrap; }
+main section:has(#search) > p { background: #f8fafc; border: 0; }
+
+main section:has(#search) ~ section > .grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: 10px;
+}
+main section:has(#search) ~ section article { min-width: 0; transform: none; }
+main section:has(#search) ~ section article:hover { border-color: #93c5fd; }
+main section:has(#search) ~ section article h3 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.4;
+}
+main section:has(#search) ~ section article h3 + span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+main section:has(#search) ~ section article footer { background: #f8fafc; }
+main section:has(#search) ~ section article footer button { min-height: 36px; }
+main section:has(#search) ~ section article footer button:last-child {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+main section:has(#search) ~ section article footer button:last-child:hover { background: #dbeafe; }
+
+@media (max-width: 639px) {
+  #root > div > header > div { flex-wrap: wrap; gap: 6px; }
+  #root > div > header nav {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  #root > div > header nav button {
+    justify-content: center;
+    padding-inline: 3px;
+    gap: 4px;
+    min-height: 40px;
+    white-space: nowrap;
+  }
+  main section:has(#search) form button[type=submit] { padding-inline: 10px; }
+  main section:has(#search) ~ section article footer button { min-height: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #root > div > header *, main section:has(#search) ~ section article { transition: none; }
 }
