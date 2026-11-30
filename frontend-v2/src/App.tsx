@@ -13,8 +13,17 @@ function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+type TabId = 'home' | 'history' | 'collections' | 'rss';
+
+const TABS: { id: TabId; label: string; icon: React.ElementType; activeColor: string }[] = [
+  { id: 'home', label: '首页', icon: Search, activeColor: 'text-blue-600' },
+  { id: 'history', label: '历史', icon: History, activeColor: 'text-blue-600' },
+  { id: 'collections', label: '收藏集', icon: FolderHeart, activeColor: 'text-blue-600' },
+  { id: 'rss', label: 'RSS', icon: Rss, activeColor: 'text-orange-600' },
+];
+
 const App: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'home' | 'history' | 'collections' | 'rss'>('home');
+  const [activeTab, setActiveTab] = useState<TabId>('home');
   const [adapters, setAdapters] = useState<Adapter[]>([]);
   const [selectedAdapterId, setSelectedAdapterId] = useState<string>(localStorage.getItem('magnetPreferredAdapter') || '');
   const [isLoadingAdapters, setIsLoadingAdapters] = useState(false);
@@ -50,61 +59,34 @@ const App: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50/30 to-indigo-50/20 text-slate-800 font-sans transition-colors duration-500">
-      <header className="sticky top-0 z-10 glass border-b border-white/20 px-4 py-3">
-        <div className="max-w-6xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-xl font-bold bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">
+      <header className="sticky top-0 z-10 glass border-b border-white/20 px-4 py-2">
+        <div className="max-w-7xl mx-auto flex flex-row items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="text-lg font-bold bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent truncate">
               本地磁力搜索预览
             </h1>
-            <p className="text-xs text-slate-500 font-medium">快速获取磁力预览卡片</p>
+            <p className="hidden sm:block text-[11px] text-slate-500 font-medium">快速获取磁力预览卡片</p>
           </div>
           
-          <nav className="flex bg-slate-200/50 p-1 rounded-xl self-start md:self-center border border-white/50">
-            <button
-              onClick={() => setActiveTab('home')}
-              className={cn(
-                "flex items-center gap-2 px-4 py-1.5 rounded-lg text-sm font-semibold transition-all",
-                activeTab === 'home' ? "bg-white text-blue-600 shadow-sm border border-white/50" : "text-slate-500 hover:text-slate-800"
-              )}
-            >
-              <Search size={16} />
-              首页
-            </button>
-            <button
-              onClick={() => setActiveTab('history')}
-              className={cn(
-                "flex items-center gap-2 px-4 py-1.5 rounded-lg text-sm font-semibold transition-all",
-                activeTab === 'history' ? "bg-white text-blue-600 shadow-sm border border-white/50" : "text-slate-500 hover:text-slate-800"
-              )}
-            >
-              <History size={16} />
-              历史
-            </button>
-            <button
-              onClick={() => setActiveTab('collections')}
-              className={cn(
-                "flex items-center gap-2 px-4 py-1.5 rounded-lg text-sm font-semibold transition-all",
-                activeTab === 'collections' ? "bg-white text-blue-600 shadow-sm border border-white/50" : "text-slate-500 hover:text-slate-800"
-              )}
-            >
-              <FolderHeart size={16} />
-              收藏集
-            </button>
-            <button
-              onClick={() => setActiveTab('rss')}
-              className={cn(
-                "flex items-center gap-2 px-4 py-1.5 rounded-lg text-sm font-semibold transition-all",
-                activeTab === 'rss' ? "bg-white text-orange-600 shadow-sm border border-white/50" : "text-slate-500 hover:text-slate-800"
-              )}
-            >
-              <Rss size={16} />
-              RSS
-            </button>
+          <nav className="flex bg-slate-200/50 p-0.5 rounded-xl border border-white/50 shrink-0">
+            {TABS.map(({ id, label, icon: Icon, activeColor }) => (
+              <button
+                key={id}
+                onClick={() => setActiveTab(id)}
+                className={cn(
+                  "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-semibold transition-all",
+                  activeTab === id ? `bg-white ${activeColor} shadow-sm border border-white/50` : "text-slate-500 hover:text-slate-800"
+                )}
+              >
+                <Icon size={16} />
+                {label}
+              </button>
+            ))}
           </nav>
         </div>
       </header>
 
-      <main className="max-w-6xl mx-auto p-4 md:p-6 min-h-[calc(100vh-130px)]">
+      <main className="max-w-7xl mx-auto p-3 md:p-5 min-h-[calc(100vh-110px)]">
         {activeTab === 'home' && (
           <SearchSection
             adapters={adapters}
@@ -118,8 +100,8 @@ const App: React.FC = () => {
         {activeTab === 'rss' && <RssSection />}
       </main>
 
-      <footer className="border-t border-white/20 bg-white/30 backdrop-blur-md py-4 px-6 text-center md:text-left">
-        <div className="max-w-6xl mx-auto flex flex-col md:flex-row justify-between items-center gap-2 text-xs text-slate-500 font-medium">
+      <footer className="border-t border-white/20 bg-white/30 backdrop-blur-md py-3 px-6 text-center md:text-left">
+        <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-2 text-xs text-slate-500 font-medium">
           <div className="flex items-center gap-2">
             <span className="inline-block w-2 h-2 rounded-full bg-green-500 animate-pulse"></span>
             <span>前端已连接至后端</span>
