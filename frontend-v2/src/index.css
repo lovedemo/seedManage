@@ -52,6 +52,7 @@ main section:has(#search) ~ section > .grid {
   gap: 10px;
 }
 main section:has(#search) ~ section article { min-width: 0; transform: none; }
+main section:has(#search) ~ section article > div:first-child { padding: 12px 14px 9px; }
 main section:has(#search) ~ section article:hover { border-color: #93c5fd; }
 main section:has(#search) ~ section article h3 {
   min-width: 0;
